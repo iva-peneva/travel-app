@@ -6,8 +6,7 @@ A small web app to record the countries and cities you've visited, and when.
 - **Calendar view:** month and year views showing each trip as a bar. Click a day, or drag across several days, to add a visit.
 - **Stats:** countries, cities and continents visited, and the percentage of the world.
 
-The app is built to be deployed on Kubernetes. The deployment is a separate part of the project and isn't included here.
-
+The app is built to be deployed on Kubernetes. The deployment is in progress: see [Kubernetes deployment](#kubernetes-deployment-in-progress) and the manifests in [`k8s/`](k8s/).
 ---
 
 ## Architecture
@@ -58,6 +57,38 @@ Then open:
 
 Stop it with `Ctrl+C`. Your data is kept in a Docker volume. To delete everything, including the data, run `docker compose down -v`.
 
+## Kubernetes deployment (in progress)
+
+Running on a self-built 3-node kubeadm cluster (1 control plane, 2 workers) on Multipass VMs.
+
+### Done
+- [x] Backend and frontend images built and published to GHCR
+- [x] Dynamic storage with local-path-provisioner (default StorageClass)
+- [x] PostgreSQL as a StatefulSet with a PersistentVolumeClaim, password from a Secret
+- [x] ClusterIP Service for the database
+- [x] Backend ConfigMap
+- [x] Database migration as a one-off Job (`enableServiceLinks: false` to avoid a `DB_PORT` clash with the `db` Service's injected env vars)
+
+### Next
+- [ ] Backend Deployment and Service
+- [ ] Frontend Deployment and Service
+- [ ] ingress-nginx and an Ingress
+- [ ] Test: data survives pod restarts, scale the backend to 3 replicas
+
+### Roadmap
+- [ ] Hardening: probes, resource limits, non-root securityContext
+- [ ] Helm chart (or Kustomize) with per-environment values
+- [ ] CI with GitHub Actions: tests, multi-arch image builds, Trivy scan, push to GHCR
+- [ ] GitOps with Argo CD, app and config in separate repos
+- [ ] Monitoring with Prometheus and Grafana
+- [ ] Cloud: AKS and managed PostgreSQL on Azure, provisioned with Terraform
+
+### Creating the database Secret
+The Secret isn't committed. Create it before applying the manifests:
+
+```bash
+kubectl create secret generic postgres-secret -n travel --from-file=DB_PASSWORD=<path-to-password-file>
+```
 ---
 
 ## Configuration (environment variables)
