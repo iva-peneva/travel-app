@@ -1,5 +1,7 @@
 # Travel Tracker
 
+The application code was generated with AI as a demo workload. My work here is the containerisation, Kubernetes deployment and operations.
+
 A small web app to record the countries and cities you've visited, and when.
 
 - **Map view:** a world map where visited countries are coloured by continent and cities show as pins. Click a country to add a visit.
@@ -220,11 +222,3 @@ TravelApp/
         ├── countries.js      # country names, continents, colours
         └── components/       # MapView, CalendarView, VisitModal, ...
 ```
-
----
-
-## Known limitations / ideas for later
-
-- **Single user, no login.** Anyone who can open the site can edit it. Put it behind auth at the Ingress (e.g. basic auth or oauth2-proxy) if it's public.
-- **Schema changes:** tables are created with SQLAlchemy `create_all`, which doesn't alter existing tables. If the data model changes later, add Alembic migrations.
-- **Tiny countries** (e.g. Monaco, Vatican) are too small to show on the map. You can still add them from the country list, and they appear as pins if you choose a city.
