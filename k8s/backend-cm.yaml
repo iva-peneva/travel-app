@@ -1,0 +1,9 @@
+apiVersion: v1
+data:
+  DB_HOST: db
+  RUN_MIGRATIONS: "false"
+kind: ConfigMap
+metadata:
+  creationTimestamp: null
+  name: backend-config
+  namespace: travel

@@ -1,0 +1,29 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  creationTimestamp: null
+  name: db-migration
+  namespace: travel
+spec:
+  template:
+    metadata:
+      creationTimestamp: null
+    spec:
+      enableServiceLinks: false
+      containers:
+      - command:
+        - python
+        - -m
+        - app.migrate
+        image: ghcr.io/iva-peneva/travel-backend:1.0.0
+        name: db-migration
+        env:
+        - name: DB_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: postgres-secret
+              key: DB_PASSWORD
+        envFrom:
+        - configMapRef:
+            name: backend-config
+      restartPolicy: Never

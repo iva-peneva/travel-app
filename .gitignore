@@ -18,3 +18,7 @@ dist/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Kubernetes secrets
+k8s/DB_PASSWORD
+k8s/postgres-secret.yaml

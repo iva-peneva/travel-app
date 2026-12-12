@@ -1,0 +1,2 @@
+DB_HOST=db
+RUN_MIGRATIONS=false
