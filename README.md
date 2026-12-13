@@ -9,6 +9,7 @@ A small web app to record the countries and cities you've visited, and when.
 - **Stats:** countries, cities and continents visited, and the percentage of the world.
 
 The app is built to be deployed on Kubernetes. The deployment is in progress: see [Kubernetes deployment](#kubernetes-deployment-in-progress) and the manifests in [`k8s/`](k8s/).
+
 ---
 
 ## Architecture
@@ -43,22 +44,6 @@ Country shapes (Natural Earth via `world-atlas`) and the city list (GeoNames cit
 
 ---
 
-## Run it on your computer
-
-You need **Docker Desktop**: https://www.docker.com/products/docker-desktop/
-
-```bash
-git clone https://github.com/iva-peneva/travel-app.git
-cd travel-app
-docker compose up --build
-```
-
-Then open:
-- App: http://localhost:8080
-- API docs (interactive): http://localhost:8000/api/docs
-
-Stop it with `Ctrl+C`. Your data is kept in a Docker volume. To delete everything, including the data, run `docker compose down -v`.
-
 ## Kubernetes deployment (in progress)
 
 Running on a self-built 3-node kubeadm cluster (1 control plane, 2 workers) on Multipass VMs.
@@ -70,10 +55,10 @@ Running on a self-built 3-node kubeadm cluster (1 control plane, 2 workers) on M
 - [x] ClusterIP Service for the database
 - [x] Backend ConfigMap
 - [x] Database migration as a one-off Job (`enableServiceLinks: false` to avoid a `DB_PORT` clash with the `db` Service's injected env vars)
+- [x] Backend Deployment and ClusterIP Service
+- [x] Frontend ConfigMap, Deployment and NodePort Service (port `30000`)
 
 ### Next
-- [ ] Backend Deployment and Service
-- [ ] Frontend Deployment and Service
 - [ ] ingress-nginx and an Ingress
 - [ ] Test: data survives pod restarts, scale the backend to 3 replicas
 
@@ -85,12 +70,97 @@ Running on a self-built 3-node kubeadm cluster (1 control plane, 2 workers) on M
 - [ ] Monitoring with Prometheus and Grafana
 - [ ] Cloud: AKS and managed PostgreSQL on Azure, provisioned with Terraform
 
-### Creating the database Secret
-The Secret isn't committed. Create it before applying the manifests:
+### Deploying it
+
+The database Secret isn't committed, so create it after the namespace. Then apply the manifests in this order:
 
 ```bash
+kubectl apply -f k8s/travel-ns.yaml
 kubectl create secret generic postgres-secret -n travel --from-file=DB_PASSWORD=<path-to-password-file>
+
+kubectl apply -f k8s/postgres-statefulset.yaml
+kubectl apply -f k8s/db-service.yaml
+
+kubectl apply -f k8s/backend-cm.yaml
+kubectl apply -f k8s/db-migration-job.yaml
+kubectl apply -f k8s/backend-deployment.yaml
+kubectl apply -f k8s/backend-svc.yaml
+
+kubectl apply -f k8s/frontend-cm.yaml
+kubectl apply -f k8s/frontend-deployment.yaml
+kubectl apply -f k8s/frontend-service.yaml
 ```
+
+Then open `http://<any-node-IP>:30000`.
+
+### Running it without Kubernetes
+
+With Docker Desktop: `docker compose up --build`, then open http://localhost:8080. Remove everything, data included, with `docker compose down -v`.
+
+---
+
+## Building it: design choices and fixes
+
+### Design choices
+
+- **Postgres Service is ClusterIP.** Only the backend inside
+  the cluster needs the database, so there's no reason to
+  expose it.
+- **The backend ConfigMap only holds what's different from
+  the defaults.** I went through the defaults in the README
+  and only `DB_HOST=db` and `RUN_MIGRATIONS=false` needed
+  changing. The password comes from the Secret.
+- **Migrations run as a Job, not an initContainer.** An
+  initContainer runs every time a pod starts, so with 3
+  replicas the migration would run 3 times at once. A Job
+  runs once and finishes. It uses the backend image,
+  because that's where `migrate.py` is.
+- **The frontend finds the backend through `BACKEND_URL`.**
+  It's in a frontend ConfigMap as `http://backend:8000`,
+  matching the backend Service name.
+- **The password stays out of shell history and out of Git.**
+  I wrote it in a file with an editor and used `--from-file`
+  instead of `--from-literal` or `echo`. The Secret YAML is
+  only base64, not encrypted, so it isn't committed.
+
+### Issues I ran into and how I fixed them
+
+1. **The Secret key needed the right name.** With
+   `--from-file` the file name becomes the key, so I named
+   the file `DB_PASSWORD`, the variable the backend reads.
+2. **A trailing newline would have become part of the
+   password.** nano adds one when it saves. I used
+   `nano -L` and checked with `wc -c`.
+3. **I first set the Postgres volume to ReadWriteMany.**
+   Only the Postgres pod mounts the disk, and the backend
+   talks to it over the network, so ReadWriteOnce is right.
+4. **The ConfigMap had one key with the whole file in it.**
+   `--from-file` turned my file into a single key.
+   `--from-env-file` makes each `KEY=VALUE` line its own key.
+5. **The Job got created even though I used `--dry-run`.**
+   I'd put the flags after `--`, so kubectl treated them as
+   part of the container's command. Flags go before `--`,
+   the command goes last, and `> file.yaml` goes at the
+   very end.
+6. **The Job was stuck with `CreateContainerConfigError`.**
+   `kubectl describe pod` said "configmap backend-config not
+   found". I'd applied the ConfigMap without a namespace, so
+   it was in `default`. I deleted it and applied it again
+   with `namespace: travel`.
+7. **The migration crashed with
+   `ValueError: ... 'tcp://10.105.176.216:5432'`.**
+   It wasn't a bug in the code. Kubernetes injects env vars
+   for every Service, and my Service called `db` produced
+   `DB_PORT=tcp://...`, which clashed with the app's own
+   `DB_PORT`. I fixed it with `enableServiceLinks: false` in
+   the Job and the backend pod spec. Then I deleted the Job
+   and applied it again, because a Job can't be edited.
+8. **The NodePort Service didn't get the port I wanted.**
+   `kubectl create service nodeport` has a separate
+   `--node-port` flag that I didn't spot in `--help`, so I
+   only passed `--tcp`. I added `nodePort: 30000` to the
+   manifest myself. `port` and `targetPort` stay at 8080.
+
 ---
 
 ## Configuration (environment variables)
@@ -117,11 +187,11 @@ kubectl create secret generic postgres-secret -n travel --from-file=DB_PASSWORD=
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `BACKEND_URL` | `http://backend:8000` | Where nginx forwards `/api/*`. In Kubernetes this is the backend Service, e.g. `http://travel-backend:8000` |
+| `BACKEND_URL` | `http://backend:8000` | Where nginx forwards `/api/*`. In Kubernetes this is the backend Service, here `http://backend:8000` |
 
 ---
 
-## Facts you'll need for the Kubernetes deployment
+## Deployment notes
 
 | | Frontend | Backend |
 |---|---|---|
@@ -177,7 +247,7 @@ Example visit:
 
 ---
 
-## Automated tests (for your CI pipeline)
+## Running the tests
 
 The backend tests use a temporary SQLite database, so they don't need PostgreSQL:
 
@@ -187,15 +257,16 @@ pip install -r requirements-dev.txt
 pytest
 ```
 
-The frontend has no unit tests. In CI, `npm ci && npm run build` checks that it compiles. Commit `frontend/package-lock.json` after the first `npm install`, so builds are reproducible.
+The frontend has no unit tests. `npm ci && npm run build` checks that it compiles.
 
 ---
 
 ## Project structure
 
 ```
-TravelApp/
+travel-app/
 ├── docker-compose.yml        # run everything locally
+├── k8s/                      # Kubernetes manifests (secrets are gitignored)
 ├── .env.example              # optional overrides for docker compose
 ├── backend/
 │   ├── Dockerfile
