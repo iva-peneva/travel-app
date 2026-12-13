@@ -1,0 +1,7 @@
+apiVersion: v1
+data:
+  BACKEND_URL: http://backend:8000
+kind: ConfigMap
+metadata:
+  name: frontend-config
+  namespace: travel
