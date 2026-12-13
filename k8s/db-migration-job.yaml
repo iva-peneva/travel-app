@@ -1,13 +1,10 @@
 apiVersion: batch/v1
 kind: Job
 metadata:
-  creationTimestamp: null
   name: db-migration
   namespace: travel
 spec:
   template:
-    metadata:
-      creationTimestamp: null
     spec:
       enableServiceLinks: false
       containers:

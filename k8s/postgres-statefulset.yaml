@@ -1,7 +1,6 @@
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
-  creationTimestamp: null
   labels:
     app: db
   name: db
@@ -14,7 +13,6 @@ spec:
   serviceName: "db"
   template:
     metadata:
-      creationTimestamp: null
       labels:
         app: db
     spec:
