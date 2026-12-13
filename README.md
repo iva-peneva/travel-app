@@ -205,15 +205,6 @@ With Docker Desktop: `docker compose up --build`, then open http://localhost:808
 | Logs | nginx access log on stdout | JSON lines on stdout |
 | Graceful shutdown | Yes (nginx) | Yes (uvicorn handles SIGTERM) |
 
-Things to know:
-- **Only PostgreSQL holds state.** Give it a PersistentVolume, or use a managed database such as Amazon RDS.
-- **Routing:** the frontend's nginx forwards `/api/*` to the backend, so an Ingress only needs to send `/` to the frontend Service. If you prefer, the Ingress can send `/api` straight to the backend instead. Both work.
-- **Startup order:** if the backend starts before the database, it keeps retrying (`DB_CONNECT_RETRIES`) and then exits with an error. Kubernetes restarts it, so you don't need to manage the startup order yourself.
-- **Database tables:** by default the backend creates them at startup. With several replicas this is still safe (`CREATE TABLE IF NOT EXISTS`), but running `python -m app.migrate` as a Job or initContainer with `RUN_MIGRATIONS=false` is cleaner.
-- **`readOnlyRootFilesystem: true`:** the frontend needs writable `emptyDir` volumes at `/tmp` and `/etc/nginx/conf.d`, because nginx writes its config from the template at startup. The backend needs one at `/tmp`.
-- **Business metrics:** besides the HTTP metrics (request counts and latency per endpoint), the backend exports `travel_visits_created_total` and `travel_visits_deleted_total`, which are good for a Grafana dashboard.
-- **Load-balancing demo:** the footer shows which backend pod answered (`served by <pod name>`). Reload the page with several replicas running to see it change.
-
 ---
 
 ## API
